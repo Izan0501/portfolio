@@ -72,7 +72,15 @@ export function getMaterialRegistry(): MaterialRegistry {
     // already had real thickness and its pivot was already on the real
     // hinge edge before this fix).
     card: new THREE.MeshStandardMaterial({ color: 0x1a1815, metalness: 0.4, roughness: 0.5, side: THREE.DoubleSide }),
-    leather: new THREE.MeshStandardMaterial({ color: 0x2b2520, metalness: 0, roughness: 0.62, side: THREE.DoubleSide }),
+    // fix/m22: the artifact's own literal value here is `0x2b2520` — a
+    // deliberate deviation from it, not a fidelity bug: that color reads
+    // as near-black once lit only by this scene's IBL environment (no
+    // directional lights, confirmed in fix/m18's investigation), and a
+    // real screenshot comparison against the reference briefcase (warm
+    // brown leather) confirmed it needed to actually read as brown, not
+    // just be brown in the hex value. Ivo's own call once shown the
+    // trade-off.
+    leather: new THREE.MeshStandardMaterial({ color: 0x5a3d28, metalness: 0, roughness: 0.58, side: THREE.DoubleSide }),
     brass: new THREE.MeshStandardMaterial({ color: 0xc8b46a, metalness: 1, roughness: 0.32, side: THREE.DoubleSide }),
     lining: new THREE.MeshStandardMaterial({ color: 0x1b1914, metalness: 0, roughness: 0.95 }),
     lemon: new THREE.MeshBasicMaterial({ color: 0xe6d84a, toneMapped: false }),

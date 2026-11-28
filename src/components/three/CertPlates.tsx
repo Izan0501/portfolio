@@ -44,6 +44,12 @@ export function CertPlates({ macRef, briefcaseRef }: CertPlatesProps) {
   const plateRefs = useRef<Array<THREE.Group | null>>(Array(CREDENTIAL_COUNT).fill(null));
   const faceRefs = useRef<Array<THREE.Mesh | null>>(Array(CREDENTIAL_COUNT).fill(null));
   const scanRefs = useRef<Array<THREE.Mesh | null>>(Array(CREDENTIAL_COUNT).fill(null));
+  // Scratch objects reused every frame (no per-frame allocation) for the
+  // stack-pose quaternion math below — `briefcaseQuaternion`/`stackEuler`/
+  // `stackQuaternion` together reconstruct the artifact's own `qC`/`eu`/`qF`.
+  const briefcaseQuaternionRef = useRef(new THREE.Quaternion());
+  const stackEulerRef = useRef(new THREE.Euler());
+  const stackQuaternionRef = useRef(new THREE.Quaternion());
 
   // Each credential image loads asynchronously; once it decodes, this
   // forces one re-render so the JSX below picks up the real texture/aspect
@@ -99,7 +105,10 @@ export function CertPlates({ macRef, briefcaseRef }: CertPlatesProps) {
       const u = certLocalProgress(cf, i);
 
       const rect = certScreenRect(1 / aspectRatio);
-      const stackLocal = new THREE.Vector3(STACK_LOCAL_BASE[0], STACK_LOCAL_BASE[1] + (4 - i) * 0.017, 0.02);
+      // fix/m20 (real bug, found from a screenshot — re-diffing against
+      // the artifact confirmed it): `STACK_LOCAL_BASE[1]` was `0.02`,
+      // the artifact's own base (line 1418) is `0.05`.
+      const stackLocal = new THREE.Vector3(STACK_LOCAL_BASE[0], 0.05 + (4 - i) * 0.017, 0.02);
       const points: CertFlightPoints = {
         stack: briefcase.group.localToWorld(stackLocal),
         up: briefcase.group.localToWorld(new THREE.Vector3(...UP_LOCAL)),
@@ -115,8 +124,23 @@ export function CertPlates({ macRef, briefcaseRef }: CertPlatesProps) {
       plate.position.copy(state.position);
       plate.scale.setScalar(state.scale);
 
+      // fix/m20 (the real cause of the certificates overlapping/fighting
+      // each other visible in a real screenshot): the artifact's own
+      // resting-in-the-stack orientation (`qF`, line 1419) is *not*
+      // identity — it's `Euler(-π/2, 0, (i%2 ? 0.03 : -0.025) + i*0.004)`
+      // premultiplied by the briefcase's own world rotation (`qC`). That
+      // -90° on X is what lays each plate flat (face up) instead of
+      // standing it upright — standing upright, a 1-unit-tall plate
+      // barely offset by the stack's own 0.017-unit gap overlaps its
+      // neighbors almost completely, which is exactly the z-fighting the
+      // screenshot shows. This port used `identity()` as the slerp's
+      // starting orientation instead, dropping that rotation entirely.
+      const briefcaseQuaternion = briefcase.group.getWorldQuaternion(briefcaseQuaternionRef.current);
+      stackEulerRef.current.set(-Math.PI / 2, 0, (i % 2 ? 0.03 : -0.025) + i * 0.004);
+      const stackQuaternion = stackQuaternionRef.current.setFromEuler(stackEulerRef.current).premultiply(briefcaseQuaternion);
+
       const screenQuaternion = mac.lidGroup.getWorldQuaternion(new THREE.Quaternion());
-      plate.quaternion.identity().slerp(screenQuaternion, state.orientationBlend);
+      plate.quaternion.copy(stackQuaternion).slerp(screenQuaternion, state.orientationBlend);
       plate.rotateY(state.spin);
 
       const face = faceRefs.current[i];

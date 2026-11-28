@@ -165,9 +165,20 @@ export function Stage({ benchProps, locale }: StageProps) {
   // passing `dpr={[1, 1.5]}` directly to Canvas does NOT self-adapt to
   // frame rate — `calculateDpr()` only clamps the device's own
   // devicePixelRatio into that range, it has nothing to do with
-  // PerformanceMonitor. The explicit onIncline/onDecline wiring below is
-  // the actual adaptive mechanism, not a redundant extra.
-  const [dpr, setDpr] = useState<number>(() => (tierName === "low" ? 1 : 1.5));
+  // PerformanceMonitor.
+  //
+  // fix/m19: fix/m18 only raised this for `tierName === "high"` — a real
+  // report confirmed that fix alone changed nothing, which means
+  // `useDetectGPU()` is very likely classifying the real device being
+  // tested as `low` (its own heuristic, not something this project
+  // controls or can verify without that exact hardware). Rather than
+  // trust that static, build-time classification as the sole authority
+  // on DPR, every tier now starts from the real `devicePixelRatio`
+  // (capped at 2) and `PerformanceMonitor` (below) runs for every tier,
+  // not just "high" — actual measured frame rate decides whether to
+  // drop to 1 from here, not a one-shot GPU-string heuristic that may
+  // have misread this specific device.
+  const [dpr, setDpr] = useState<number>(() => Math.min(window.devicePixelRatio || 1, 2));
 
   const handleCreated = useCallback((state: RootState) => {
     glRef.current = state.gl;
@@ -235,12 +246,16 @@ export function Stage({ benchProps, locale }: StageProps) {
         <OfficePins macRef={macRef} />
         <PulseLine macRef={macRef} phoneRef={phoneRef} veeLayersRef={veeLayersRef} />
         <CameraDirector macRef={macRef} phoneRef={phoneRef} benchRef={benchRef} />
-        {/* fix/m17 (Directiva 1): incline ceiling raised 1.5 → 2 for sharper
-            text/UI on high-DPR displays — `onDecline` still drops all the
-            way to 1, so a device that can't sustain it keeps the same
-            performance floor as before; this only raises what a device
-            that *can* sustain more gets to use. */}
-        {tierName === "high" && <PerformanceMonitor onIncline={() => setDpr(2)} onDecline={() => setDpr(1)} flipflops={3} />}
+        {/* fix/m17: incline ceiling raised 1.5 → 2 for sharper text/UI on
+            high-DPR displays. fix/m19: no longer gated on `tierName ===
+            "high"` — real measured frame rate (this monitor) now decides
+            the DPR floor for every device, not `useDetectGPU()`'s own
+            static, possibly-wrong-for-this-hardware classification.
+            `onDecline` still drops all the way to 1, so a device that
+            genuinely can't sustain more keeps exactly the same
+            performance floor as before — this only stops *assuming* a
+            device can't sustain more before actually measuring it. */}
+        <PerformanceMonitor onIncline={() => setDpr(2)} onDecline={() => setDpr(1)} flipflops={3} />
       </Canvas>
       {showPerfHud && <PerfHud glRef={glRef} />}
     </div>

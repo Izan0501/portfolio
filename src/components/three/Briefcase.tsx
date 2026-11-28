@@ -120,6 +120,63 @@ function drawLiningTexture(ctx: CanvasRenderingContext2D): void {
   ctx.textAlign = "left";
 }
 
+function roundedRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// fix/m22: the lid's own decorative face (artifact `topTex`, lines
+// 916-924 — the recessed panel, the dashed gold perimeter stitching, and
+// the embossed "IZ" monogram) was never ported. This port only had the
+// bare leather underneath, which is the "muy crudo" look Ivo's reference
+// comparison flagged.
+function drawLidTopDecoration(ctx: CanvasRenderingContext2D): void {
+  const w = ctx.canvas.width;
+  const h = ctx.canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "rgba(0,0,0,0.16)";
+  roundedRectPath(ctx, 70, 70, w - 140, h - 140, 40);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.05)";
+  ctx.lineWidth = 2;
+  roundedRectPath(ctx, 71, 72, w - 142, h - 142, 40);
+  ctx.stroke();
+  ctx.setLineDash([16, 12]);
+  ctx.strokeStyle = "rgba(200,180,106,0.9)";
+  ctx.lineWidth = 5;
+  roundedRectPath(ctx, 30, 30, w - 60, h - 60, 58);
+  ctx.stroke();
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = "rgba(200,180,106,0.55)";
+  roundedRectPath(ctx, 88, 88, w - 176, h - 176, 30);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = '800 230px "Schibsted Grotesk", system-ui, sans-serif';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(255,255,255,0.06)";
+  ctx.fillText("IZ", w / 2 + 2, h / 2 - 38 + 3);
+  ctx.fillStyle = "rgba(0,0,0,0.42)";
+  ctx.fillText("IZ", w / 2, h / 2 - 38);
+}
+
+/** Artifact `npTex` (line 929) — the engraved name plate's text layer. */
+function drawNamePlateText(ctx: CanvasRenderingContext2D): void {
+  const w = ctx.canvas.width;
+  const h = ctx.canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "rgba(40,32,12,0.85)";
+  ctx.font = '600 34px "Martian Mono", ui-monospace, monospace';
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("IVO ZANACCHI", w / 2, h / 2 + 2);
+}
+
 export interface BriefcaseHandle {
   group: THREE.Group;
   caseLidGroup: THREE.Group;
@@ -160,29 +217,69 @@ export const Briefcase = forwardRef<BriefcaseHandle>(function Briefcase(_props, 
     return geometry;
   }, []);
   const liningGeometry = useMemo(() => new THREE.PlaneGeometry(CASE_WIDTH - 2 * WALL_THICKNESS, CASE_DEPTH - 2 * WALL_THICKNESS), []);
+  // fix/m21 (the real cause of the lid looking undersized/pushed back,
+  // confirmed from real screenshots and a re-diff against `_buildCase`,
+  // lines 911-914): the artifact explicitly offsets every lid piece
+  // `+CASE_DEPTH/2` in Z (`lw.position.z = D/2`, etc.) — this port built
+  // the same ring/top shapes centered on the hinge group's own origin
+  // with no such offset, so once rotated into place the lid's own front
+  // half never reached past the hinge at all, leaving roughly the front
+  // half of the body uncovered (exactly the open gap in the screenshots)
+  // and the open lid reading as floating disconnected from the body.
+  // Also corrects the wall/top depth split (`HL - 0.028` / `0.028`, not
+  // `LID_HEIGHT` / `0.012` — the artifact's own two pieces sum to the
+  // real `LID_HEIGHT`, this port's didn't) and the top's bevel (`0.008`,
+  // not `0.004` — the artifact's `ext(shape, depth, bev)` helper applies
+  // the same `bev` value to both bevelThickness and bevelSize).
   const caseLidWallGeometry = useMemo(() => {
-    const geometry = new THREE.ExtrudeGeometry(ringShape(CASE_WIDTH, CASE_DEPTH, CORNER_RADIUS, WALL_THICKNESS), { depth: LID_HEIGHT, bevelEnabled: false, curveSegments: 10 });
+    const geometry = new THREE.ExtrudeGeometry(ringShape(CASE_WIDTH, CASE_DEPTH, CORNER_RADIUS, WALL_THICKNESS), { depth: LID_HEIGHT - 0.028, bevelEnabled: false, curveSegments: 10 });
     geometry.rotateX(-Math.PI / 2);
+    geometry.translate(0, 0, CASE_DEPTH / 2);
     return geometry;
   }, []);
   const caseLidTopGeometry = useMemo(() => {
-    const geometry = new THREE.ExtrudeGeometry(roundedRectShape(CASE_WIDTH, CASE_DEPTH, CORNER_RADIUS), { depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2, curveSegments: 10 });
+    const geometry = new THREE.ExtrudeGeometry(roundedRectShape(CASE_WIDTH, CASE_DEPTH, CORNER_RADIUS), { depth: 0.028, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2, curveSegments: 10 });
     geometry.rotateX(-Math.PI / 2);
-    geometry.translate(0, LID_HEIGHT, 0);
+    geometry.translate(0, LID_HEIGHT - 0.028, CASE_DEPTH / 2);
     return geometry;
   }, []);
+  // fix/m22: the lid's own brass edge (`llip` in the artifact, line 914)
+  // was never ported — only the body's (`lipGeometry` above) was. Same
+  // ring shape/size as the body's lip, same `+CASE_DEPTH/2` Z offset the
+  // other lid pieces now get.
+  const lidLipGeometry = useMemo(() => {
+    const geometry = new THREE.ExtrudeGeometry(ringShape(CASE_WIDTH + 0.01, CASE_DEPTH + 0.01, CORNER_RADIUS, WALL_THICKNESS * 0.6), { depth: 0.012, bevelEnabled: false, curveSegments: 10 });
+    geometry.rotateX(-Math.PI / 2);
+    geometry.translate(0, 0, CASE_DEPTH / 2);
+    return geometry;
+  }, []);
+  // fix/m22 (real bug, confirmed against `_buildCase` line 901): the
+  // artifact's handle curve sits on the body's *front* edge (every point
+  // at `D/2 + …` in Z) and arcs forward-and-down as it rises, not
+  // straight up in a vertical plane at `z=0` — this port's points all
+  // had `z=0`, so the handle sat over the case's own center, exactly
+  // where the lid swings through on its way open (the overlap Ivo's
+  // screenshots show). Also the mesh below no longer adds its own
+  // `position` — the artifact never translates this mesh either, its
+  // curve points are already the final body-local coordinates.
   const handleCurve = useMemo(() => {
     const points = [
-      new THREE.Vector3(-0.22, 0.17, 0),
-      new THREE.Vector3(-0.2, 0.3, 0),
-      new THREE.Vector3(-0.08, 0.38, 0),
-      new THREE.Vector3(0.08, 0.38, 0),
-      new THREE.Vector3(0.2, 0.3, 0),
-      new THREE.Vector3(0.22, 0.17, 0),
+      new THREE.Vector3(-0.21, BODY_HEIGHT - 0.05, CASE_DEPTH / 2 + 0.012),
+      new THREE.Vector3(-0.19, BODY_HEIGHT - 0.085, CASE_DEPTH / 2 + 0.08),
+      new THREE.Vector3(-0.08, BODY_HEIGHT - 0.11, CASE_DEPTH / 2 + 0.125),
+      new THREE.Vector3(0.08, BODY_HEIGHT - 0.11, CASE_DEPTH / 2 + 0.125),
+      new THREE.Vector3(0.19, BODY_HEIGHT - 0.085, CASE_DEPTH / 2 + 0.08),
+      new THREE.Vector3(0.21, BODY_HEIGHT - 0.05, CASE_DEPTH / 2 + 0.012),
     ];
     return new THREE.CatmullRomCurve3(points);
   }, []);
   const handleGeometry = useMemo(() => new THREE.TubeGeometry(handleCurve, 48, 0.021, 12, false), [handleCurve]);
+  // fix/m22: the handle's own brass anchor plates + through-pins
+  // (`_buildCase` line 903) were never ported — the handle floated with
+  // no hardware fixing it to the body, part of why the reference looks
+  // "unfinished" by comparison.
+  const handleAnchorGeometry = useMemo(() => new THREE.BoxGeometry(0.06, 0.05, 0.028), []);
+  const handlePinGeometry = useMemo(() => new THREE.CylinderGeometry(0.008, 0.008, 0.074, 10), []);
   const haspPlateGeometry = useMemo(() => new THREE.BoxGeometry(0.07, 0.09, 0.012), []);
   const haspRidgeGeometry = useMemo(() => new THREE.BoxGeometry(0.07, 0.015, 0.016), []);
 
@@ -194,11 +291,14 @@ export const Briefcase = forwardRef<BriefcaseHandle>(function Briefcase(_props, 
       liningGeometry.dispose();
       caseLidWallGeometry.dispose();
       caseLidTopGeometry.dispose();
+      lidLipGeometry.dispose();
       handleGeometry.dispose();
+      handleAnchorGeometry.dispose();
+      handlePinGeometry.dispose();
       haspPlateGeometry.dispose();
       haspRidgeGeometry.dispose();
     };
-  }, [bodyGeometry, wallsGeometry, lipGeometry, liningGeometry, caseLidWallGeometry, caseLidTopGeometry, handleGeometry, haspPlateGeometry, haspRidgeGeometry]);
+  }, [bodyGeometry, wallsGeometry, lipGeometry, liningGeometry, caseLidWallGeometry, caseLidTopGeometry, lidLipGeometry, handleGeometry, handleAnchorGeometry, handlePinGeometry, haspPlateGeometry, haspRidgeGeometry]);
 
   const grain = useCanvasTexture({ width: 256, height: 256 });
   useEffect(() => {
@@ -239,6 +339,38 @@ export const Briefcase = forwardRef<BriefcaseHandle>(function Briefcase(_props, 
   }, [lining]);
   const liningMaterial = useMemo(() => new THREE.MeshStandardMaterial({ map: lining.texture, roughness: 0.95, side: THREE.DoubleSide }), [lining.texture]);
   useEffect(() => () => liningMaterial.dispose(), [liningMaterial]);
+
+  // fix/m22: the lid's decorative face + the engraved name plate (both
+  // missing from this port — see the two draw functions above).
+  const lidTopDecoration = useCanvasTexture({ width: 1024, height: 709 });
+  useEffect(() => {
+    lidTopDecoration.redrawIfKeyChanged("lid-top", drawLidTopDecoration);
+  }, [lidTopDecoration]);
+  const lidTopMaterial = useMemo(
+    () => new THREE.MeshStandardMaterial({ map: lidTopDecoration.texture, transparent: true, roughness: 0.6, depthWrite: false, side: THREE.DoubleSide }),
+    [lidTopDecoration.texture],
+  );
+  useEffect(() => () => lidTopMaterial.dispose(), [lidTopMaterial]);
+  const lidTopDecorationGeometry = useMemo(() => new THREE.PlaneGeometry(CASE_WIDTH, CASE_DEPTH), []);
+
+  const namePlateTextTexture = useCanvasTexture({ width: 512, height: 100 });
+  useEffect(() => {
+    namePlateTextTexture.redrawIfKeyChanged("name-plate", drawNamePlateText);
+  }, [namePlateTextTexture]);
+  const namePlateMaterial = useMemo(
+    () => new THREE.MeshStandardMaterial({ map: namePlateTextTexture.texture, transparent: true, metalness: 0.6, roughness: 0.4, depthWrite: false, side: THREE.DoubleSide }),
+    [namePlateTextTexture.texture],
+  );
+  useEffect(() => () => namePlateMaterial.dispose(), [namePlateMaterial]);
+  const namePlateGeometry = useMemo(() => new THREE.BoxGeometry(0.36, 0.008, 0.07), []);
+  const namePlateTextGeometry = useMemo(() => new THREE.PlaneGeometry(0.34, 0.066), []);
+  useEffect(() => {
+    return () => {
+      lidTopDecorationGeometry.dispose();
+      namePlateGeometry.dispose();
+      namePlateTextGeometry.dispose();
+    };
+  }, [lidTopDecorationGeometry, namePlateGeometry, namePlateTextGeometry]);
 
   useFrame((_state, delta) => {
     const group = groupRef.current;
@@ -300,13 +432,29 @@ export const Briefcase = forwardRef<BriefcaseHandle>(function Briefcase(_props, 
       <mesh geometry={lipGeometry} material={mat.brass} />
       <mesh geometry={liningGeometry} material={liningMaterial} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]} />
       <mesh geometry={stitchGeometry} material={stitchMaterial} position={[0, BODY_HEIGHT / 2, CASE_DEPTH / 2 - 0.005]} />
-      <mesh geometry={handleGeometry} material={leatherWithGrain} position={[0, BODY_HEIGHT, 0]} />
+      <mesh geometry={handleGeometry} material={leatherWithGrain} />
+      {[-1, 1].map((sx) => (
+        <group key={sx}>
+          <mesh geometry={handleAnchorGeometry} material={mat.brass} position={[sx * 0.21, BODY_HEIGHT - 0.05, CASE_DEPTH / 2 + 0.012]} />
+          <mesh geometry={handlePinGeometry} material={mat.brass} rotation={[0, 0, Math.PI / 2]} position={[sx * 0.21, BODY_HEIGHT - 0.05, CASE_DEPTH / 2 + 0.03]} />
+        </group>
+      ))}
       <pointLight ref={lightRef} color={0xf2e6a0} intensity={0} distance={2.2} decay={2} position={[0, 0.45, 0.25]} />
 
       <group ref={caseLidRef} position={LID_PIVOT}>
         <mesh geometry={caseLidWallGeometry} material={leatherWithGrain} />
         <mesh geometry={caseLidTopGeometry} material={leatherWithGrain} />
-        <mesh geometry={lidStitchGeometry} material={stitchMaterial} position={[0, LID_HEIGHT / 2, CASE_DEPTH / 2 - 0.005]} />
+        <mesh geometry={lidLipGeometry} material={mat.brass} />
+        {/* fix/m22: `CASE_DEPTH + 0.0015` (not `CASE_DEPTH / 2 - 0.005`)
+            — this group is already pivoted at `-CASE_DEPTH/2`, so the
+            stitching needs the same local offset the artifact's `lst`
+            uses to land on the lid's real front edge, not near its
+            center (`_buildCase` line 932: `lst.position.set(0,
+            HL/2-0.006, D+0.0015)`). */}
+        <mesh geometry={lidStitchGeometry} material={stitchMaterial} position={[0, LID_HEIGHT / 2 - 0.006, CASE_DEPTH + 0.0015]} />
+        <mesh geometry={lidTopDecorationGeometry} material={lidTopMaterial} rotation={[-Math.PI / 2, 0, 0]} position={[0, LID_HEIGHT + 0.0095, CASE_DEPTH / 2]} />
+        <mesh geometry={namePlateGeometry} material={mat.brass} position={[0, LID_HEIGHT + 0.012, CASE_DEPTH - 0.17]} />
+        <mesh geometry={namePlateTextGeometry} material={namePlateMaterial} rotation={[-Math.PI / 2, 0, 0]} position={[0, LID_HEIGHT + 0.0165, CASE_DEPTH - 0.17]} />
 
         <group ref={leftHaspRef} position={[-HASP_LOCAL_POSITION[0], HASP_LOCAL_POSITION[1], HASP_LOCAL_POSITION[2]]}>
           <mesh geometry={haspPlateGeometry} material={mat.brass} />
