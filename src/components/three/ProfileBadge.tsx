@@ -106,8 +106,16 @@ function drawBadgeFace(ctx: CanvasRenderingContext2D, width: number, height: num
     }
     ctx.restore();
 
+    // fix/m23: Ivo asked this front face to emphasize his real university
+    // title — `PROFILE.education[0].degree` ("Técnico Universitario en
+    // Programación", `src/content/profile.ts`), not previously shown
+    // here at all (only on the card's back, line 156 below). Row spacing
+    // tightened from 44 to 33 so the 4th row ends exactly where the old
+    // 3-row loop did (470 + 4*33 = 602 = 470 + 3*44), leaving the name/
+    // availability/email/barcode block below untouched.
     const rows: readonly [string, string][] = [
       ["ROL", "Full-Stack Developer"],
+      ["FORMACIÓN", "Técnico Universitario en Programación"],
       ["BASE", "Tucumán, AR"],
       ["MÉTODO", "SDD + Agile"],
     ];
@@ -119,7 +127,7 @@ function drawBadgeFace(ctx: CanvasRenderingContext2D, width: number, height: num
       setFont(ctx, 15, 600);
       ctx.fillStyle = BONE;
       ctx.fillText(value, 24, y + 20);
-      y += 44;
+      y += 33;
     }
 
     setFont(ctx, 30, 800);
@@ -200,17 +208,21 @@ function drawBadgeFace(ctx: CanvasRenderingContext2D, width: number, height: num
   }
 }
 
+// fix/m23: this strap texture was always this file's own reconstruction,
+// not a verbatim artifact port (see this file's header comment) — Ivo's
+// own reference image is the real source of truth here, and it shows a
+// yellow lanyard with black text, the opposite of what this had.
 function drawStrapTexture(ctx: CanvasRenderingContext2D): void {
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = "#0B0A09";
+  ctx.fillStyle = LEMON;
   ctx.fillRect(0, 0, w, h);
   ctx.save();
   ctx.translate(w / 2, 0);
   ctx.rotate(Math.PI / 2);
   setFont(ctx, 22, 700, true);
-  ctx.fillStyle = LEMON;
+  ctx.fillStyle = "#0D0C0A";
   ctx.textBaseline = "middle";
   ctx.fillText("IZAN0501 · IZAN0501 · IZAN0501 · ", 8, 0);
   ctx.restore();
