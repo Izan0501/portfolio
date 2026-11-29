@@ -30,7 +30,7 @@
  * No GLTF/HDRI/third-party assets are read or written — procedural geometry
  * and PMREM environments (plan §0) need no texture pipeline beyond this one.
  *
- * Run: `npm run optimize-assets`
+ * Run: `pnpm run optimize-assets`
  */
 import { readdir, mkdir, writeFile, stat } from "node:fs/promises";
 import path from "node:path";
